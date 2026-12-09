@@ -44,11 +44,24 @@ python job_hunter.py          # collect, then rank + analyze + notify
 python gmail_job_importer.py  # import LinkedIn alert emails
 ```
 
+## Results
+
+On my own run (December 2026), the pipeline had collected **1,000 jobs** (599 from LinkedIn email alerts, 372 from Jobicy, 29 from Remotive). Rule-based scoring kept **75 eligible jobs**, and the local LLM analyzed and cached 76 of them.
+
+## Tests
+
+Unit tests cover the scoring rules in `job_matcher.py` (skill extraction, skill, role, seniority, location and experience scores). They need no network, database or personal files:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## Limitations
 
 - Jobs imported from email alerts have no description, so they are scored on title and location only.
 - Skill extraction is keyword-based, so it can miss skills written in unusual ways.
 - The LLM analysis is a helper for prioritizing, not a final decision.
+- Seniority detection uses substring matching, so a title like "International Sales Analyst" is read as junior ("intern") and "Leadership program" as senior ("lead"). Word-boundary matching would fix this.
 
 ## Tech
 
