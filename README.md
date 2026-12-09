@@ -1,0 +1,55 @@
+# AI Job Hunter
+
+A personal automation pipeline that collects job postings, scores them against my profile, analyzes the best ones with a **local LLM**, and sends matches to **Telegram**.
+
+I built it to support my own job search, and it runs on a modest laptop (i7-4720HQ, GTX 960M 4GB) with no paid APIs.
+
+## How it works
+
+```
+Remotive API ─┐
+Jobicy API ───┼─> SQLite (jobs.db) ─> rule-based scoring ─> local LLM analysis (Ollama) ─> Telegram alert
+Gmail alerts ─┘                       (skills, role, location,   (cached in the DB)
+                                       seniority, experience)
+```
+
+| Step | File | What it does |
+| --- | --- | --- |
+| Collect | `job_hunter.py` | Fetches jobs from the Remotive and Jobicy public APIs and upserts them into SQLite |
+| Collect | `gmail_job_importer.py`, `gmail_reader.py` | Reads LinkedIn job-alert emails through the Gmail API (read-only) and imports title, company and location |
+| Score | `job_matcher.py` | Extracts skills with regex aliases and computes a weighted score (skills 35%, role 25%, location 15%, experience 15%, seniority 10%); excludes senior, unrelated or location-restricted roles |
+| Analyze | `ai_analyzer.py` | Sends the job and my profile to a local Llama 3.2 model through Ollama, gets structured JSON (relevance, missing skills, entry-level or not), and caches it |
+| Notify | `rank_jobs.py`, `telegram_notifier.py` | Ranks eligible jobs and sends strong entry-level matches to Telegram once |
+
+## Setup
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp candidate_profile.example.json candidate_profile.json   # edit with your own profile
+ollama pull llama3.2
+```
+
+Optional integrations:
+
+- **Gmail import:** create an OAuth client in Google Cloud, save it as `credentials.json`, run `python gmail_job_importer.py` once to sign in.
+- **Telegram:** create a bot with BotFather, run `python telegram_setup.py` to get your chat id, and save `{"bot_token": "...", "chat_id": "..."}` as `telegram_config.json`.
+
+These files are in `.gitignore` and are never committed.
+
+## Run
+
+```bash
+python job_hunter.py          # collect, then rank + analyze + notify
+python gmail_job_importer.py  # import LinkedIn alert emails
+```
+
+## Limitations
+
+- Jobs imported from email alerts have no description, so they are scored on title and location only.
+- Skill extraction is keyword-based, so it can miss skills written in unusual ways.
+- The LLM analysis is a helper for prioritizing, not a final decision.
+
+## Tech
+
+Python, SQLite, Requests, BeautifulSoup, Gmail API, Ollama (Llama 3.2), Telegram Bot API.

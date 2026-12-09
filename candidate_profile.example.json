@@ -1,0 +1,8 @@
+{
+  "name": "Your Name",
+  "education": "BSc Computer Science",
+  "target_roles": ["Junior Data Analyst", "Data Analyst", "AI Automation Developer"],
+  "skills": ["Python", "SQL", "Pandas", "Data Analysis"],
+  "projects": ["Short description of a project"],
+  "locations": ["Egypt", "Cyprus", "United Arab Emirates", "Remote"]
+}

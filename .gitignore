@@ -1,0 +1,19 @@
+# Secrets (never commit)
+credentials.json
+token.json
+telegram_config.json
+.env
+
+# Personal data
+candidate_profile.json
+*.db
+*.log
+
+# Old versions (kept locally, not published)
+_old/
+linkedin_scraper.py
+
+# Python
+.venv/
+__pycache__/
+*.pyc
