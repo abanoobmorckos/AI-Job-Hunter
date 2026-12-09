@@ -7,15 +7,18 @@ I built it to support my own job search, and it runs on a modest laptop (i7-4720
 ## How it works
 
 ```
-Remotive API ─┐
-Jobicy API ───┼─> SQLite (jobs.db) ─> rule-based scoring ─> local LLM analysis (Ollama) ─> Telegram alert
-Gmail alerts ─┘                       (skills, role, location,   (cached in the DB)
-                                       seniority, experience)
+Remotive API ───┐
+Jobicy API ─────┤
+Himalayas API ──┼─> SQLite (jobs.db) ─> rule-based scoring ─> local LLM analysis (Ollama) ─> Telegram alert
+Jooble API* ────┤                       (skills, role, location,   (cached in the DB)
+Gmail alerts ───┘                        seniority, experience)
+* optional, needs a free API key
 ```
 
 | Step | File | What it does |
 | --- | --- | --- |
-| Collect | `job_hunter.py` | Fetches jobs from the Remotive and Jobicy public APIs and upserts them into SQLite |
+| Collect | `job_hunter.py`, `sources.py` | Fetches jobs from the Remotive, Jobicy, Himalayas and (optional) Jooble public APIs and upserts them into SQLite. Jobicy and Himalayas are searched for remote jobs open to residents of the UAE, Egypt and Cyprus |
+| Normalize | `regions.py` | Maps each location to one region (UAE, Egypt, Cyprus, Gulf, Europe, EMEA, North America, Worldwide, Multi-region) |
 | Collect | `gmail_job_importer.py`, `gmail_reader.py` | Reads LinkedIn job-alert emails through the Gmail API (read-only) and imports title, company and location |
 | Score | `job_matcher.py` | Extracts skills with regex aliases and computes a weighted score (skills 35%, role 25%, location 15%, experience 15%, seniority 10%); excludes senior, unrelated or location-restricted roles |
 | Analyze | `ai_analyzer.py` | Sends the job and my profile to a local Llama 3.2 model through Ollama, gets structured JSON (relevance, missing skills, entry-level or not), and caches it |
@@ -34,13 +37,15 @@ Optional integrations:
 
 - **Gmail import:** create an OAuth client in Google Cloud, save it as `credentials.json`, run `python gmail_job_importer.py` once to sign in.
 - **Telegram:** create a bot with BotFather, run `python telegram_setup.py` to get your chat id, and save `{"bot_token": "...", "chat_id": "..."}` as `telegram_config.json`.
+- **Jooble (on-site jobs in the UAE, Egypt and Cyprus):** request a free API key at https://jooble.org/api/about and save `{"api_key": "..."}` as `jooble_config.json`. Without it, Jooble is skipped.
 
 These files are in `.gitignore` and are never committed.
 
 ## Run
 
 ```bash
-python job_hunter.py          # collect, then rank + analyze + notify
+python job_hunter.py                 # collect, then rank + analyze + notify
+python job_hunter.py --collect-only  # collect only (no ranking, LLM or Telegram)
 python gmail_job_importer.py  # import LinkedIn alert emails
 ```
 
@@ -56,6 +61,16 @@ Unit tests cover the scoring rules in `job_matcher.py` (skill extraction, skill,
 python -m unittest discover -s tests -v
 ```
 
+## Data fields
+
+Besides title, company, location and description, each job stores:
+
+- `date_found`: when the job was first seen (never changed), and `last_seen`: the last time a source returned it, so trends can be measured without counting a job twice.
+- `region`: the normalized region of the location.
+- `search_country`: which country searches returned the job (`AE`, `EG`, `CY`), meaning the job is open to residents of that country even when its location says "EMEA" or lists many countries.
+
+Himalayas makes 24 requests per run, so it runs at most every 6 hours; the other sources run every time.
+
 ## Limitations
 
 - Jobs imported from email alerts have no description, so they are scored on title and location only.
@@ -64,3 +79,5 @@ python -m unittest discover -s tests -v
 ## Tech
 
 Python, SQLite, Requests, BeautifulSoup, Gmail API, Ollama (Llama 3.2), Telegram Bot API.
+
+Job data comes from the public APIs of [Remotive](https://remotive.com), [Jobicy](https://jobicy.com), [Himalayas](https://himalayas.app) and, optionally, [Jooble](https://jooble.org).
