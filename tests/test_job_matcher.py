@@ -67,6 +67,16 @@ class TestSeniorityScore(unittest.TestCase):
     def test_neutral(self):
         self.assertEqual(jm.calculate_seniority_score("Data Analyst"), 50)
 
+    def test_whole_words_only(self):
+        # "intern" inside "International" and "lead" inside "Leadership" must not count
+        self.assertEqual(jm.calculate_seniority_score("International Sales Analyst"), 50)
+        self.assertEqual(jm.calculate_seniority_score("Internal Data Analyst"), 50)
+        self.assertEqual(jm.calculate_seniority_score("Data Analyst Leadership Program"), 50)
+
+    def test_multi_word_keywords(self):
+        self.assertEqual(jm.calculate_seniority_score("Team Lead, Data"), 0)
+        self.assertEqual(jm.calculate_seniority_score("Entry Level Data Analyst"), 100)
+
 
 class TestLocationScore(unittest.TestCase):
     def test_preferred(self):

@@ -61,8 +61,6 @@ python -m unittest discover -s tests -v
 - Jobs imported from email alerts have no description, so they are scored on title and location only.
 - Skill extraction is keyword-based, so it can miss skills written in unusual ways.
 - The LLM analysis is a helper for prioritizing, not a final decision.
-- Seniority detection uses substring matching, so a title like "International Sales Analyst" is read as junior ("intern") and "Leadership program" as senior ("lead"). Word-boundary matching would fix this.
-
 ## Tech
 
 Python, SQLite, Requests, BeautifulSoup, Gmail API, Ollama (Llama 3.2), Telegram Bot API.

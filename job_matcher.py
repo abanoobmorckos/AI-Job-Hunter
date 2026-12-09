@@ -353,10 +353,13 @@ def calculate_seniority_score(job_title):
         "internship", "fresh graduate"
     ]
 
-    if any(word in title for word in senior_keywords):
+    def has_word(word):
+        return re.search(r"\b" + re.escape(word) + r"\b", title) is not None
+
+    if any(has_word(word) for word in senior_keywords):
         return 0
 
-    if any(word in title for word in junior_keywords):
+    if any(has_word(word) for word in junior_keywords):
         return 100
 
     return 50
