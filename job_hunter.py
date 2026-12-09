@@ -1,9 +1,13 @@
-import requests
-import sqlite3
+import argparse
 import json
+import sqlite3
 import time
 from datetime import datetime, timezone
-from rank_jobs import main as rank_jobs_main
+
+import requests
+
+from regions import normalize_region
+from sources import search_himalayas, search_jobicy, search_jooble
 
 DB_NAME = "jobs.db"
 
@@ -18,9 +22,16 @@ KEYWORDS = [
 
 API_URL = "https://remotive.com/api/remote-jobs"
 
+# Himalayas makes many requests, so it runs at most once every few hours.
+HIMALAYAS_MIN_HOURS = 6
+
 
 def create_database():
-    """Create the database and ensure all required columns exist."""
+    """Create the database and ensure all required columns exist.
+
+    date_found is set when a job is first inserted and never changed (first seen);
+    last_seen is updated every time a source returns the job again.
+    """
 
     with sqlite3.connect(DB_NAME) as connection:
 
@@ -52,6 +63,9 @@ def create_database():
             "raw_data": "TEXT",
             "ai_analysis": "TEXT",
             "ai_analyzed_at": "TEXT",
+            "region": "TEXT",
+            "last_seen": "TEXT",
+            "search_country": "TEXT",
         }
 
         for column, data_type in new_columns.items():
@@ -59,6 +73,25 @@ def create_database():
                 connection.execute(
                     f"ALTER TABLE jobs ADD COLUMN {column} {data_type}"
                 )
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS source_runs (
+                source TEXT PRIMARY KEY,
+                last_run TEXT
+            )
+        """)
+
+        # Fill the new columns for jobs saved before they existed
+        missing = connection.execute(
+            "SELECT id, location FROM jobs WHERE region IS NULL"
+        ).fetchall()
+        connection.executemany(
+            "UPDATE jobs SET region = ? WHERE id = ?",
+            [(normalize_region(location), job_id) for job_id, location in missing],
+        )
+        connection.execute(
+            "UPDATE jobs SET last_seen = date_found WHERE last_seen IS NULL"
+        )
 
 
 def search_jobs(keyword):
@@ -81,72 +114,6 @@ def search_jobs(keyword):
         return []
 
 
-
-
-
-def search_jobicy():
-    """Fetch jobs from multiple Jobicy locations."""
-
-    locations = [
-        "europe",
-        "cyprus",
-        "united-arab-emirates",
-        "anywhere"
-    ]
-
-    unique_jobs = {}
-
-    for geo in locations:
-        print(f"Searching Jobicy: {geo}...")
-
-        try:
-            response = requests.get(
-                "https://jobicy.com/api/jobs",
-                params={
-                    "count": 50,
-                    "geo": geo,
-                    "industry": "engineering"
-                },
-                timeout=30
-            )
-
-            response.raise_for_status()
-
-            jobs = response.json().get("jobs", [])
-
-            for job in jobs:
-                url = job.get("url")
-
-                if not url or url in unique_jobs:
-                    continue
-
-                unique_jobs[url] = {
-                    "title": job.get("jobTitle"),
-                    "company_name": job.get("companyName"),
-                    "candidate_required_location": job.get("jobGeo"),
-                    "url": url,
-                    "description": job.get("jobDescription"),
-                    "job_type": ", ".join(job.get("jobType", [])) if isinstance(job.get("jobType"), list) else job.get("jobType", ""),
-                    "publication_date": job.get("pubDate"),
-                    "category": ", ".join(job.get("jobIndustry", [])) if isinstance(job.get("jobIndustry"), list) else job.get("jobIndustry", ""),
-                    "tags": [],
-                    "salary": "",
-                    "experience": job.get("jobLevel")
-                }
-
-            time.sleep(2)
-
-        except (requests.RequestException, ValueError) as error:
-            print(f"Jobicy search error for {geo}: {error}")
-
-    return list(unique_jobs.values())
-
-
-
-
-
-
-
 def save_job(job, source="Remotive"):
     """Insert or update a job in the database."""
 
@@ -163,6 +130,8 @@ def save_job(job, source="Remotive"):
         tags = ", ".join(str(tag) for tag in tags)
 
     raw_data = json.dumps(job, ensure_ascii=False)
+    location = job.get("candidate_required_location", "Not specified")
+    now = datetime.now(timezone.utc).isoformat()
 
     with sqlite3.connect(DB_NAME) as connection:
 
@@ -180,9 +149,13 @@ def save_job(job, source="Remotive"):
                 publication_date,
                 category,
                 tags,
-                raw_data
+                raw_data,
+                experience,
+                region,
+                last_seen,
+                search_country
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 
             ON CONFLICT(url) DO UPDATE SET
                 title = excluded.title,
@@ -202,14 +175,24 @@ def save_job(job, source="Remotive"):
                 publication_date = excluded.publication_date,
                 category = excluded.category,
                 tags = excluded.tags,
-                raw_data = excluded.raw_data
+                raw_data = excluded.raw_data,
+                experience = excluded.experience,
+                region = excluded.region,
+                last_seen = excluded.last_seen,
+                search_country = CASE
+                    WHEN excluded.search_country IS NULL THEN jobs.search_country
+                    WHEN jobs.search_country IS NULL OR jobs.search_country = '' THEN excluded.search_country
+                    WHEN instr(',' || jobs.search_country || ',', ',' || excluded.search_country || ',') > 0
+                        THEN jobs.search_country
+                    ELSE jobs.search_country || ',' || excluded.search_country
+                END
         """, (
             job.get("title", "Unknown title"),
             job.get("company_name", "Unknown company"),
-            job.get("candidate_required_location", "Not specified"),
+            location,
             url,
             source,
-            datetime.now(timezone.utc).isoformat(),
+            now,
             description,
             job.get("salary", ""),
             job.get("job_type", ""),
@@ -217,12 +200,52 @@ def save_job(job, source="Remotive"):
             job.get("category", ""),
             tags,
             raw_data,
+            job.get("experience", ""),
+            normalize_region(location),
+            now,
+            job.get("search_country"),
         ))
 
         return cursor.rowcount > 0
 
 
+def source_is_due(source, min_hours):
+    """True if the source has not run in the last min_hours hours."""
+    with sqlite3.connect(DB_NAME) as connection:
+        row = connection.execute(
+            "SELECT last_run FROM source_runs WHERE source = ?", (source,)
+        ).fetchone()
+    if not row:
+        return True
+    last_run = datetime.fromisoformat(row[0])
+    return (datetime.now(timezone.utc) - last_run).total_seconds() >= min_hours * 3600
+
+
+def mark_source_run(source):
+    with sqlite3.connect(DB_NAME) as connection:
+        connection.execute(
+            "INSERT INTO source_runs (source, last_run) VALUES (?, ?) "
+            "ON CONFLICT(source) DO UPDATE SET last_run = excluded.last_run",
+            (source, datetime.now(timezone.utc).isoformat()),
+        )
+
+
+def save_all(jobs, source):
+    saved = 0
+    for job in jobs:
+        if save_job(job, source=source):
+            saved += 1
+    return saved
+
+
 def main():
+
+    parser = argparse.ArgumentParser(description="Collect jobs, then rank and notify.")
+    parser.add_argument("--collect-only", action="store_true",
+                        help="only collect jobs; skip ranking, AI analysis and Telegram")
+    parser.add_argument("--force-all", action="store_true",
+                        help="run every source now, ignoring the Himalayas interval")
+    args = parser.parse_args()
 
     create_database()
 
@@ -238,26 +261,30 @@ def main():
         print(f"Received: {len(jobs)} jobs")
 
         total_received += len(jobs)
-
-        for job in jobs:
-
-            if save_job(job):
-                total_saved += 1
+        total_saved += save_all(jobs, "Remotive")
 
         time.sleep(1)
 
     print("\nSearching jobs from Jobicy...")
-
     jobicy_jobs = search_jobicy()
-
     print(f"Jobicy jobs received: {len(jobicy_jobs)}")
-
     total_received += len(jobicy_jobs)
+    total_saved += save_all(jobicy_jobs, "Jobicy")
 
-    for job in jobicy_jobs:
+    if args.force_all or source_is_due("Himalayas", HIMALAYAS_MIN_HOURS):
+        print("\nSearching jobs from Himalayas...")
+        himalayas_jobs = search_himalayas()
+        print(f"Himalayas jobs received: {len(himalayas_jobs)}")
+        total_received += len(himalayas_jobs)
+        total_saved += save_all(himalayas_jobs, "Himalayas")
+        mark_source_run("Himalayas")
+    else:
+        print(f"\nHimalayas skipped: it runs at most every {HIMALAYAS_MIN_HOURS} hours.")
 
-        if save_job(job, source="Jobicy"):
-            total_saved += 1
+    print("\nSearching jobs from Jooble...")
+    jooble_jobs = search_jooble()
+    total_received += len(jooble_jobs)
+    total_saved += save_all(jooble_jobs, "Jooble")
 
     print("\n========== JOB HUNTER REPORT ==========")
     print(f"Total jobs received: {total_received}")
@@ -270,6 +297,12 @@ def main():
 
     print(f"Total jobs in database: {total}")
     print("=======================================")
+
+    if args.collect_only:
+        print("\nCollect-only mode: ranking and notifications skipped.")
+        return
+
+    from rank_jobs import main as rank_jobs_main
 
     print("\nStarting automatic job ranking...")
     rank_jobs_main()

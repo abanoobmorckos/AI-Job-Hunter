@@ -17,3 +17,6 @@ linkedin_scraper.py
 .venv/
 __pycache__/
 *.pyc
+
+# Optional Jooble API key (never commit)
+jooble_config.json
