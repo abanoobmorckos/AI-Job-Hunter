@@ -55,7 +55,7 @@ On my own run (December 2026), the pipeline had collected **1,000 jobs** (599 fr
 
 ## Tests
 
-Unit tests cover the scoring rules in `job_matcher.py` (skill extraction, skill, role, seniority, location and experience scores). They need no network, database or personal files:
+Unit tests cover the scoring rules in `job_matcher.py` (skill extraction, skill, role, seniority, location and experience scores), the region rules in `regions.py` and the API parsers in `sources.py`. They need no network, database or personal files:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -76,6 +76,7 @@ Himalayas makes 24 requests per run, so it runs at most every 6 hours; the other
 - Jobs imported from email alerts have no description, so they are scored on title and location only.
 - Skill extraction is keyword-based, so it can miss skills written in unusual ways.
 - The LLM analysis is a helper for prioritizing, not a final decision.
+
 ## Tech
 
 Python, SQLite, Requests, BeautifulSoup, Gmail API, Ollama (Llama 3.2), Telegram Bot API.
