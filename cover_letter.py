@@ -136,9 +136,9 @@ def build_letter(profile, job, hook=None):
         greeting,
         f"I am applying for the {title} position. {hook}",
         (f"As a {exp['title']} at {exp['company']} in {exp['country']} ({exp['dates']}), I "
-         f"extracted and processed financial and operational data with SQL, prepared reports "
-         f"and KPI dashboards in Power BI, and turned the results into insights that support business "
-         f"decisions."),
+         f"extracted and processed operational and financial data with SQL, built dashboards "
+         f"and visual reports in Power BI to track KPIs, and turned the results into "
+         f"insights for managers and senior leadership."),
         (f"I have also built end-to-end projects that show how I work. In {first['name']}, I "
          f"{first['fact']}. In {second['name']}, I {second['fact']}."),
         (f"For this role I would bring {skills_text}, a BSc in Computer Science (AI "
