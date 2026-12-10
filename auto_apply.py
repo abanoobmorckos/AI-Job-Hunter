@@ -142,6 +142,12 @@ def propose(dry_run=False, limit=None, db=apps.DB_NAME):
             continue
         domain = domain_of(email) or domain_of(_website(job))
         app_id = apps.add_proposal(job, decision, rank, letter, email, domain, db)
+        if email and profile.get("auto_email"):
+            # Approved standing rule: email applications go out without a button press
+            proposal = send(proposal_text(app_id, job, decision, email, letter))
+            apply_by_email(apps.get(app_id, db), profile, proposal)
+            done.append((job, letter))
+            continue
         buttons = [[{"text": "✅ Apply", "callback_data": f"apply:{app_id}"},
                     {"text": "❌ Skip", "callback_data": f"skip:{app_id}"}]]
         send(proposal_text(app_id, job, decision, email, letter), buttons)
