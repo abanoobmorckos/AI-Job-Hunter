@@ -146,6 +146,26 @@ TITLE_LIMITS = ["usa", "us only", "united states", "canada", "latam", "latin ame
                 "india", "apac", "australia", "philippines", "us based", "us remote"]
 
 
+# Requirements the candidate does not meet (no Greek, no driving licence).
+LANGUAGE_RE = re.compile(r"\bgreek\b", re.I)
+LANGUAGE_NEED_RE = re.compile(r"(fluen\w*|native|proficien\w*|excellent|required|must|"
+                              r"knowledge of|speak\w*|written and spoken)", re.I)
+LICENCE_RE = re.compile(r"driv(?:ing|er'?s?)\s+licen[cs]e|driving\s+permit|own\s+(?:car|vehicle)",
+                        re.I)
+
+
+def missing_requirement(text):
+    """Return a short reason if the posting asks for Greek or a driving licence, else None."""
+    text = text or ""
+    for match in LANGUAGE_RE.finditer(text):
+        around = text[max(0, match.start() - 80): match.end() + 80]
+        if LANGUAGE_NEED_RE.search(around):
+            return "Requires Greek"
+    if LICENCE_RE.search(text):
+        return "Requires a driving licence"
+    return None
+
+
 # ---------- final decision ----------
 
 def evaluate(job):
@@ -162,6 +182,10 @@ def evaluate(job):
     if any(_has(title_norm, w) for w in TITLE_LIMITS):
         return {"ok": False, "reason": "Title limits the job to another country",
                 "title_points": points, "years": None}
+
+    missing = missing_requirement(f"{title} {description}")
+    if missing:
+        return {"ok": False, "reason": missing, "title_points": points, "years": None}
 
     years = years_required(description)
     if years is not None and years > MAX_YEARS:

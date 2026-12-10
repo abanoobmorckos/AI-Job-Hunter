@@ -58,6 +58,17 @@ class TestLocation(unittest.TestCase):
         self.assertFalse(evaluate(job)["ok"])
 
 
+class TestMissingRequirements(unittest.TestCase):
+    def test_greek_and_licence(self):
+        from apply_policy import missing_requirement
+        self.assertEqual(missing_requirement("Fluency in Greek and English is required."),
+                         "Requires Greek")
+        self.assertEqual(missing_requirement("A valid driving licence is a must."),
+                         "Requires a driving licence")
+        self.assertIsNone(missing_requirement("Our Greek office in Athens is growing."))
+        self.assertIsNone(missing_requirement("SQL and Python."))
+
+
 class TestCoverLetter(unittest.TestCase):
     def setUp(self):
         with open(EXAMPLE_PROFILE, encoding="utf-8") as file:
