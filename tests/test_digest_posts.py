@@ -115,6 +115,11 @@ class TestPosts(Base):
             self.assertIn("Olist", draft.call_args[0][0])
             lp.posts_tick(local)  # same day: nothing more
             self.assertEqual(draft.call_count, 1)
+            next_day = datetime(2026, 12, 15, 21, 0)  # after the random time window
+            with mock.patch.object(lp, "next_draft", return_value="tip"):
+                lp.posts_tick(next_day)
+                lp.posts_tick(next_day)
+            self.assertEqual(draft.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""LinkedIn post drafts sent to a separate Telegram group, three times a week.
+"""LinkedIn post drafts sent to a separate Telegram group, once a day at a random time.
 
 Nothing is posted to LinkedIn: each draft arrives in the "LinkedIn Posts" group for the
 owner to copy, edit and post. Topics rotate between a finding from one of the projects
@@ -8,6 +8,7 @@ short take on a recent data/AI article from a public RSS feed (with its link).
 The group is detected automatically: add the bot to the group and send any message there.
 """
 
+import random
 import re
 import xml.etree.ElementTree as ET
 
@@ -15,8 +16,7 @@ import requests
 
 import applications as apps
 
-POST_DAYS = {0, 2, 5}     # Monday, Wednesday, Saturday
-POST_HOUR = 9             # Cyprus time
+POST_WINDOW = (9, 20)     # a different random time every day, Cyprus time
 NOTE = "انسخه، عدّل براحتك، وانشره 👇"
 RSS_FEEDS = ["https://www.kdnuggets.com/feed"]
 OLLAMA_URL = "http://localhost:11434/api/generate"
@@ -214,7 +214,7 @@ def send_draft(text):
 
 def posts_tick(local_now):
     """Called from the service loop. Sends the held first draft once the group exists,
-    then one draft on Monday, Wednesday and Saturday after 09:00 Cyprus time."""
+    then one draft a day at a random time between 09:00 and 20:00 Cyprus time."""
     if not posts_chat_id():
         return
     if not apps.get_state("first_post_sent"):
@@ -225,7 +225,12 @@ def posts_tick(local_now):
             apps.set_state("post_day", local_now.date().isoformat())
         return
     today = local_now.date().isoformat()
-    if (local_now.weekday() in POST_DAYS and local_now.hour >= POST_HOUR
-            and apps.get_state("post_day") != today):
+    if apps.get_state("post_day") == today:
+        return
+    if apps.get_state("post_plan_day") != today:
+        start, end = POST_WINDOW
+        apps.set_state("post_plan_day", today)
+        apps.set_state("post_plan_minute", random.randint(start * 60, end * 60))
+    if local_now.hour * 60 + local_now.minute >= int(apps.get_state("post_plan_minute")):
         apps.set_state("post_day", today)
         send_draft(next_draft())
