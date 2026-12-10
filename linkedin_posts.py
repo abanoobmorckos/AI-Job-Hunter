@@ -36,7 +36,7 @@ FINDINGS = [
      "Full analysis and SQL: {portfolio}\n\n#DataAnalysis #SQL"),
     ("telco",
      "Contract type told me more about churn than any model feature.\n\n"
-     "I tested churn drivers for 7,043 telecom customers using chi-square and Mann-Whitney "
+     "I tested churn drivers for 7,043 customers in IBM's sample telecom dataset using chi-square and Mann-Whitney "
      "tests before training anything.\n\n"
      "Customers on month-to-month contracts churned at 42.7%, compared with 2.8% for "
      "two-year contracts. That single comparison is something a business team can act on "

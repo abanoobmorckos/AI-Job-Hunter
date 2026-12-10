@@ -31,7 +31,7 @@ FINDING_CHARTS = {
     "telco": ("Churn by contract type",
               "Share of customers who churned",
               [("Month-to-month", 42.7, "%"), ("Two-year", 2.8, "%")],
-              "7,043 telecom customers · model recall 78.3% · ROC-AUC 0.842"),
+              "IBM sample data, 7,043 customers · model recall 78.3% · ROC-AUC 0.842"),
     "jobmarket": ("What data & AI job postings ask for",
                   "Share of postings that described data/AI work",
                   [("Python", 55.4, "%"), ("LLM skills", 40.4, "%"), ("SQL", 28.7, "%")],
