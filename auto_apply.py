@@ -214,14 +214,13 @@ def apply_by_email(app, profile, message=None):
 
 
 def apply_by_hand(app, profile, message=None):
-    answers = "\n".join(f"• {q}: {a}" for q, a in profile.get("standard_answers", {}).items())
+    from manual_steps import manual_steps
+
     apps.update(app["id"], status="manual", decided_at=apps.now_iso())
     edit_message(message, result_header("manual", app))
-    send(f"📝 محتاج تقدّم بنفسك #{app['id']}\n{app['title']} · {app['company']}\n"
-         f"{app['job_url']}\n\nCV file: {Path(profile['cv_path']).name}\n\n"
-         f"Ready answers:\n{answers}\n\n"
-         "The cover letter is in the message above. Press the button after you submit.",
+    send(manual_steps(app, profile),
          [[{"text": "✔️ I applied", "callback_data": f"done:{app['id']}"}]])
+    send(app.get("cover_letter") or "")
     return "Manual"
 
 

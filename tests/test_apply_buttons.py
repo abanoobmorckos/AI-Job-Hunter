@@ -13,6 +13,7 @@ import applications as apps  # noqa: E402
 import auto_apply  # noqa: E402
 
 PROFILE = {"name": "Test Person", "email": "me@example.com", "cv_path": "/tmp/cv.pdf",
+           "phone": "+000", "location": "City", "linkedin": "https://l", "portfolio": "https://p",
            "standard_answers": {"Start date": "Immediately"}}
 
 
