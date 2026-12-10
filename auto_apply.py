@@ -20,6 +20,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from email.utils import parseaddr
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import requests
@@ -35,6 +36,10 @@ TELEGRAM_CONFIG = HERE / "telegram_config.json"
 COLLECT_EVERY_HOURS = 6
 REPLIES_EVERY_MINUTES = 60
 MAX_AGE_DAYS = 45
+URGENT_RANK = 110       # home-country job with a top title match
+DIGEST_HOUR = 10        # Cyprus time
+REMINDER_HOUR = 18
+LOCAL_TZ = "Asia/Nicosia"
 
 
 # ---------- Telegram ----------
@@ -151,7 +156,10 @@ def propose(dry_run=False, limit=None, db=apps.DB_NAME):
             continue
         if profile.get("auto_email"):
             # Full-auto mode: form jobs are collected into one "needs you" digest
-            needs_you.append(app_id)
+            if rank >= URGENT_RANK:
+                needs_you.append(app_id)  # strong match: send now, early applying matters
+            else:
+                apps.update(app_id, db, status="queued")
             done.append((job, letter))
             continue
         buttons = [[{"text": "✅ Apply", "callback_data": f"apply:{app_id}"},
@@ -159,26 +167,71 @@ def propose(dry_run=False, limit=None, db=apps.DB_NAME):
         send(proposal_text(app_id, job, decision, email, letter), buttons)
         done.append((job, letter))
     if needs_you:
-        send_needs_you(needs_you, profile, db)
+        send_needs_you(needs_you, profile, db, urgent=True)
     print(f"Proposals: {len(done)}")
     return done
 
 
-def send_needs_you(app_ids, profile, db=apps.DB_NAME):
-    """One digest for jobs whose form needs a human: a header, then for each job the
-    steps (with I applied / Skip buttons) and the cover letter to paste."""
+MINUTES_PER_FORM = 3
+
+
+def needs_you_header(app_list, urgent=False):
+    from manual_steps import kind_of
+
+    kinds = [kind_of(a.get("job_url")) for a in app_list]
+    parts = []
+    if kinds.count("captcha"):
+        parts.append(f"{kinds.count('captcha')} عليها CAPTCHA")
+    if kinds.count("linkedin"):
+        parts.append(f"{kinds.count('linkedin')} على LinkedIn")
+    if kinds.count("other"):
+        parts.append(f"{kinds.count('other')} فورم عادي")
+    minutes = MINUTES_PER_FORM * len(app_list)
+    first = (f"🔴 محتاج تدخلك: {len(app_list)} وظايف ({'، '.join(parts)}) "
+             f"(حوالي {minutes} دقيقة)")
+    if urgent:
+        first = (f"🔴 محتاج تدخلك دلوقتي: وظيفة قوية جداً ومهم تقدم بدري "
+                 f"(حوالي {minutes} دقايق)")
+    return (first + "\n\nاتبع الخطوات تحت كل وظيفة، والزق الجواب اللي بعدها، "
+            "ودوس ✔️ I applied بعد ما تبعت.")
+
+
+def send_needs_you(app_ids, profile, db=apps.DB_NAME, urgent=False):
+    """One loud message for jobs whose form needs a human: a header (pinned), then for each
+    job the steps (with I applied / Skip buttons) and the cover letter to paste."""
     from manual_steps import manual_steps
 
-    send(f"📋 وظايف محتاجاك النهارده: {len(app_ids)}\n"
-         "كل حاجة جاهزة: اتبع الخطوات تحت كل وظيفة، والزق الجواب اللي بعدها، "
-         "ودوس ✔️ I applied بعد ما تبعت.")
-    for app_id in app_ids:
-        app = apps.get(app_id, db)
-        apps.update(app_id, db, status="manual", decided_at=apps.now_iso())
+    app_list = [apps.get(i, db) for i in app_ids]
+    header = send(needs_you_header(app_list, urgent))
+    try:
+        telegram("pinChatMessage", chat_id=telegram_config()["chat_id"],
+                 message_id=header["message_id"], disable_notification=False)
+    except (RuntimeError, KeyError, TypeError) as error:
+        print("Pin skipped:", error)
+    for app in app_list:
+        apps.update(app["id"], db, status="manual", decided_at=apps.now_iso())
         send(manual_steps(app, profile),
-             [[{"text": "✔️ I applied", "callback_data": f"done:{app_id}"},
-               {"text": "❌ Skip", "callback_data": f"skipm:{app_id}"}]])
+             [[{"text": "✔️ I applied", "callback_data": f"done:{app['id']}"},
+               {"text": "❌ Skip", "callback_data": f"skipm:{app['id']}"}]])
         send(app.get("cover_letter") or "")
+
+
+def daily_digest(db=apps.DB_NAME):
+    """10:00: send every queued form job in one message. Returns the ids sent."""
+    queued = [a["id"] for a in apps.by_status(["queued"], db)]
+    if queued:
+        send_needs_you(queued, load_profile(), db)
+    return queued
+
+
+def evening_reminder(sent_ids, db=apps.DB_NAME):
+    """18:00: one short reminder if none of today's jobs was applied or skipped."""
+    still = [a for a in (apps.get(i, db) for i in sent_ids) if a and a["status"] == "manual"]
+    if sent_ids and len(still) == len(sent_ids):
+        send(f"⏰ تذكير: لسه {len(still)} وظايف من رسالة الصبح مستنياك "
+             f"(حوالي {MINUTES_PER_FORM * len(still)} دقيقة). الرسالة متثبتة فوق في الشات.")
+        return True
+    return False
 
 
 # ---------- buttons ----------
@@ -299,9 +352,17 @@ def poll_buttons(wait=50):
     profile = load_profile()
     offset = int(apps.get_state("telegram_offset", "0"))
     updates = telegram("getUpdates", offset=offset, timeout=wait,
-                       allowed_updates=["callback_query", "message"])
+                       allowed_updates=["callback_query", "message", "my_chat_member"])
     for update in updates:
         apps.set_state("telegram_offset", update["update_id"] + 1)
+        from linkedin_posts import detect_group
+        group = detect_group(update)
+        if group:
+            telegram("sendMessage", chat_id=group,
+                     text="✅ الجروب ده اتسجل لبوستات LinkedIn. هيوصلك هنا بوست جاهز "
+                          "الاتنين والأربع والسبت الساعة 9 الصبح.")
+            send("✅ لقيت جروب LinkedIn Posts. البوستات هتروح هناك، والوظايف هتفضل هنا.")
+            continue
         if "callback_query" in update:
             print("Button:", handle_callback(update["callback_query"], profile))
         elif update.get("message", {}).get("text", "").strip().lower() in ("/status", "status"):
@@ -421,6 +482,21 @@ def service():
                     check_replies()
                 except Exception as error:
                     print("Reply check skipped:", error)
+            local = datetime.now(ZoneInfo(LOCAL_TZ))
+            today = local.date().isoformat()
+            if local.hour >= DIGEST_HOUR and apps.get_state("digest_day") != today:
+                apps.set_state("digest_day", today)
+                apps.set_state("digest_ids", ",".join(map(str, daily_digest())))
+            if local.hour >= REMINDER_HOUR and apps.get_state("reminder_day") != today:
+                apps.set_state("reminder_day", today)
+                ids = [int(i) for i in (apps.get_state("digest_ids") or "").split(",") if i]
+                if apps.get_state("digest_day") == today:
+                    evening_reminder(ids)
+            try:
+                from linkedin_posts import posts_tick
+                posts_tick(local)
+            except Exception as error:
+                print("Posts skipped:", error)
             now = datetime.now()
             if now.weekday() == 6 and now.hour >= 18 and _due("last_weekly", 24 * 60):
                 _mark("last_weekly")

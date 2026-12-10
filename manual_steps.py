@@ -22,11 +22,24 @@ def site_of(url):
     return ("موقع الشركة", "فورم الشركة لازم يتبعت بإيدك")
 
 
+def kind_of(url):
+    """captcha, linkedin or other: what makes this job need a human."""
+    site, why = site_of(url)
+    if site == "LinkedIn":
+        return "linkedin"
+    if "CAPTCHA" in why or site in ("Workable", "Lever", "Greenhouse", "Ashby"):
+        return "captcha"
+    return "other"
+
+
+TAGS = {"captcha": "🔐 CAPTCHA", "linkedin": "LinkedIn", "other": "📝 فورم"}
+
+
 def manual_steps(app, profile):
     site, why = site_of(app.get("job_url"))
     cv = profile["cv_path"]
     answers = "\n".join(f"   - {q}: {a}" for q, a in profile.get("standard_answers", {}).items())
-    head = (f"📝 محتاج تقدّم بنفسك #{app['id']}\n"
+    head = (f"{TAGS[kind_of(app.get('job_url'))]} · محتاج تقدّم بنفسك #{app['id']}\n"
             f"💼 {app['title']} · 🏢 {app['company']}\n"
             f"🌐 الموقع: {site}، وده محتاجك لأن {why}.\n\n")
     if site == "LinkedIn":

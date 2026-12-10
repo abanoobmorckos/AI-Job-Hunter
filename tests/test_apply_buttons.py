@@ -104,7 +104,7 @@ class TestButtons(unittest.TestCase):
         app_id = self.add(None)
         auto_apply.send_needs_you([app_id], PROFILE)
         self.assertEqual(apps.get(app_id)["status"], "manual")
-        self.assertTrue(self.texts()[0].startswith("📋"))
+        self.assertTrue(self.texts()[0].startswith("🔴"))
         self.assertEqual(self.press(f"skipm:{app_id}"), "Skipped")
         self.assertEqual(apps.get(app_id)["status"], "skipped")
 
