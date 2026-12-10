@@ -133,6 +133,7 @@ def propose(dry_run=False, limit=None, db=apps.DB_NAME):
         print("Daily limit reached.")
         return []
     done = []
+    needs_you = []
     for rank, job, decision, email in candidates(db)[:room]:
         letter = write_cover_letter(job, profile)
         if dry_run:
@@ -148,12 +149,36 @@ def propose(dry_run=False, limit=None, db=apps.DB_NAME):
             apply_by_email(apps.get(app_id, db), profile, proposal)
             done.append((job, letter))
             continue
+        if profile.get("auto_email"):
+            # Full-auto mode: form jobs are collected into one "needs you" digest
+            needs_you.append(app_id)
+            done.append((job, letter))
+            continue
         buttons = [[{"text": "✅ Apply", "callback_data": f"apply:{app_id}"},
                     {"text": "❌ Skip", "callback_data": f"skip:{app_id}"}]]
         send(proposal_text(app_id, job, decision, email, letter), buttons)
         done.append((job, letter))
+    if needs_you:
+        send_needs_you(needs_you, profile, db)
     print(f"Proposals: {len(done)}")
     return done
+
+
+def send_needs_you(app_ids, profile, db=apps.DB_NAME):
+    """One digest for jobs whose form needs a human: a header, then for each job the
+    steps (with I applied / Skip buttons) and the cover letter to paste."""
+    from manual_steps import manual_steps
+
+    send(f"📋 وظايف محتاجاك النهارده: {len(app_ids)}\n"
+         "كل حاجة جاهزة: اتبع الخطوات تحت كل وظيفة، والزق الجواب اللي بعدها، "
+         "ودوس ✔️ I applied بعد ما تبعت.")
+    for app_id in app_ids:
+        app = apps.get(app_id, db)
+        apps.update(app_id, db, status="manual", decided_at=apps.now_iso())
+        send(manual_steps(app, profile),
+             [[{"text": "✔️ I applied", "callback_data": f"done:{app_id}"},
+               {"text": "❌ Skip", "callback_data": f"skipm:{app_id}"}]])
+        send(app.get("cover_letter") or "")
 
 
 # ---------- buttons ----------
@@ -251,6 +276,10 @@ def handle_callback(query, profile):
                 note = apply_by_hand(app, profile, message)
         elif action == "form" and status == "proposed":
             note = apply_by_hand(app, profile, message)
+        elif action == "skipm" and status == "manual":
+            apps.update(app["id"], status="skipped", decided_at=apps.now_iso())
+            edit_message(message, result_header("skipped", app))
+            note = "Skipped"
         elif action == "done" and status == "manual":
             apps.update(app["id"], status="applied", applied_at=apps.now_iso())
             edit_message(message, result_header("applied", app))

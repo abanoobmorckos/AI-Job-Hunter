@@ -100,6 +100,14 @@ class TestButtons(unittest.TestCase):
         self.assertEqual(auto_apply.handle_callback(query, PROFILE), "ignored")
         self.assertEqual(apps.get(app_id)["status"], "proposed")
 
+    def test_needs_you_digest_and_skip(self):
+        app_id = self.add(None)
+        auto_apply.send_needs_you([app_id], PROFILE)
+        self.assertEqual(apps.get(app_id)["status"], "manual")
+        self.assertTrue(self.texts()[0].startswith("📋"))
+        self.assertEqual(self.press(f"skipm:{app_id}"), "Skipped")
+        self.assertEqual(apps.get(app_id)["status"], "skipped")
+
     def test_status_lists_applied(self):
         app_id = self.add(None)
         apps.update(app_id, status="applied", applied_at=apps.now_iso())
