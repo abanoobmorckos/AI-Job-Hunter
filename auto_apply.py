@@ -152,61 +152,109 @@ def propose(dry_run=False, limit=None, db=apps.DB_NAME):
 
 # ---------- buttons ----------
 
-def apply_by_email(app, profile):
+def local_time():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def result_header(kind, app, to=None, reason=None):
+    """The status line put on top of a proposal after a button press."""
+    job = f"💼 {app['title']}\n🏢 {app['company']}"
+    if kind == "sent":
+        return f"✅ تم التقديم بنجاح\n{job}\n📧 {to}\n🕒 {local_time()}"
+    if kind == "failed":
+        return f"❌ فشل الإرسال\n{job}\nالسبب: {reason}"
+    if kind == "manual":
+        return f"📝 محتاج تقدّم بنفسك\n{job}\n🔗 {app['job_url']}"
+    if kind == "applied":
+        return f"✅ تم التقديم\n{job}\n🕒 {local_time()}"
+    if kind == "skipped":
+        return f"❌ Skipped\n{job}"
+    return job
+
+
+def edit_message(message, header, buttons=None):
+    """Put the header on top of the original message and replace its buttons."""
+    if not message:
+        return
+    original = message.get("text", "")
+    text = f"{header}\n\n━━━━━━━━━━\n{original}" if original else header
+    try:
+        telegram("editMessageText", chat_id=message["chat"]["id"],
+                 message_id=message["message_id"], text=text[:4000],
+                 disable_web_page_preview=True,
+                 reply_markup={"inline_keyboard": buttons or []})
+    except RuntimeError as error:
+        print(error)
+
+
+def apply_by_email(app, profile, message=None):
+    """Send the application. Success is only reported when Gmail returns a message id."""
     from gmail_apply import send_email
 
     subject = f"Application: {app['title']} - {profile['name']}"
-    _, thread_id = send_email(profile["email"], app["apply_email"], subject,
-                              app["cover_letter"], profile["cv_path"])
-    apps.update(app["id"], status="sent", applied_at=apps.now_iso(), gmail_thread_id=thread_id)
-    send(f"📨 Sent #{app['id']} to {app['apply_email']} with your CV.\n"
-         f"{app['title']} · {app['company']}")
+    try:
+        message_id, thread_id = send_email(profile["email"], app["apply_email"], subject,
+                                           app["cover_letter"], profile["cv_path"])
+        if not message_id:
+            raise RuntimeError("Gmail returned no message id")
+    except Exception as error:  # not authorized, network, bad address...
+        reason = str(error)[:200]
+        apps.update(app["id"], notes=f"send failed: {reason}")
+        edit_message(message, result_header("failed", app, reason=reason),
+                     [[{"text": "🔁 Retry", "callback_data": f"apply:{app['id']}"},
+                       {"text": "📝 Apply by form", "callback_data": f"form:{app['id']}"}]])
+        send(f"❌ فشل الإرسال #{app['id']}: {reason}")
+        return "Failed"
+    apps.update(app["id"], status="sent", applied_at=apps.now_iso(), decided_at=apps.now_iso(),
+                gmail_thread_id=thread_id, notes=f"gmail message {message_id}")
+    edit_message(message, result_header("sent", app, to=app["apply_email"]))
+    send(f"✅ تم التقديم بنجاح #{app['id']}\n{app['title']} · {app['company']}\n"
+         f"📧 {app['apply_email']} · 🕒 {local_time()}\n📎 CV + cover letter")
+    return "Sent"
 
 
-def apply_by_hand(app, profile):
+def apply_by_hand(app, profile, message=None):
     answers = "\n".join(f"• {q}: {a}" for q, a in profile.get("standard_answers", {}).items())
     apps.update(app["id"], status="manual", decided_at=apps.now_iso())
-    send(f"📝 #{app['id']} needs the company form:\n{app['job_url']}\n\n"
-         f"CV file: {Path(profile['cv_path']).name}\n\nReady answers:\n{answers}\n\n"
+    edit_message(message, result_header("manual", app))
+    send(f"📝 محتاج تقدّم بنفسك #{app['id']}\n{app['title']} · {app['company']}\n"
+         f"{app['job_url']}\n\nCV file: {Path(profile['cv_path']).name}\n\n"
+         f"Ready answers:\n{answers}\n\n"
          "The cover letter is in the message above. Press the button after you submit.",
          [[{"text": "✔️ I applied", "callback_data": f"done:{app['id']}"}]])
+    return "Manual"
 
 
 def handle_callback(query, profile):
-    chat_id = str(query.get("message", {}).get("chat", {}).get("id"))
+    message = query.get("message") or {}
+    chat_id = str(message.get("chat", {}).get("id"))
     if chat_id != str(telegram_config()["chat_id"]):
         return "ignored"
     action, _, raw_id = (query.get("data") or "").partition(":")
     app = apps.get(int(raw_id)) if raw_id.isdigit() else None
     note = "Not found"
     if app:
-        if action == "skip" and app["status"] == "proposed":
+        status = app["status"]
+        if action == "skip" and status == "proposed":
             apps.update(app["id"], status="skipped", decided_at=apps.now_iso())
+            edit_message(message, result_header("skipped", app))
             note = "Skipped"
-        elif action == "apply" and app["status"] == "proposed":
+        elif action == "apply" and status == "proposed":
             if app["apply_email"]:
-                try:
-                    apply_by_email(app, profile)
-                    note = "Sent"
-                except Exception as error:  # Gmail not authorized yet, network, etc.
-                    send(f"⚠️ Could not send #{app['id']} by email: {error}\n"
-                         "Sending you the manual steps instead.")
-                    apply_by_hand(app, profile)
-                    note = "Manual"
+                note = apply_by_email(app, profile, message)
             else:
-                apply_by_hand(app, profile)
-                note = "Manual"
-        elif action == "done" and app["status"] == "manual":
+                note = apply_by_hand(app, profile, message)
+        elif action == "form" and status == "proposed":
+            note = apply_by_hand(app, profile, message)
+        elif action == "done" and status == "manual":
             apps.update(app["id"], status="applied", applied_at=apps.now_iso())
+            edit_message(message, result_header("applied", app))
             note = "Saved as applied"
         else:
-            note = f"Already {app['status']}"
+            note = f"Already {status}"
+            edit_message(message, f"ℹ️ #{app['id']} is already {status}")
     try:
         telegram("answerCallbackQuery", callback_query_id=query["id"], text=note)
-        if note not in ("Not found",) and not note.startswith("Already"):
-            message = query["message"]
-            telegram("editMessageReplyMarkup", chat_id=message["chat"]["id"],
-                     message_id=message["message_id"], reply_markup={"inline_keyboard": []})
     except RuntimeError as error:
         print(error)
     return note
@@ -287,6 +335,15 @@ def weekly(days=7, db=apps.DB_NAME):
     lines = [f"📊 Last {days} days"] + [f"• {status}: {n}" for status, n in sorted(counts.items())]
     if not counts:
         lines.append("• no proposals yet")
+    applied = apps.by_status(["sent", "applied", "replied", "info", "interview"], db)
+    if applied:
+        lines.append("\n✅ Applied:")
+        lines += [f"• #{a['id']} {a['title']} · {a['company']} ({a['status']}, "
+                  f"{(a.get('applied_at') or a.get('decided_at') or '')[:10]})" for a in applied]
+    waiting = apps.by_status(["manual"], db)
+    if waiting:
+        lines.append("\n📝 Waiting for you to submit the form:")
+        lines += [f"• #{a['id']} {a['title']} · {a['company']}" for a in waiting]
     waiting = apps.by_status(["interview", "info"], db)
     if waiting:
         lines.append("\nNeeds your answer:")
@@ -310,6 +367,9 @@ def _mark(key):
 def collect():
     subprocess.run([sys.executable, str(HERE / "job_hunter.py"), "--collect-only"],
                    cwd=HERE, check=False, timeout=3600)
+    # LinkedIn job-alert emails already in Gmail (read-only, no LinkedIn scraping)
+    subprocess.run([sys.executable, str(HERE / "gmail_job_importer.py")],
+                   cwd=HERE, check=False, timeout=1200)
 
 
 def service():

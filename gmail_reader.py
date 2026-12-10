@@ -7,6 +7,11 @@ from googleapiclient.discovery import build
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
 def connect_gmail():
+    # Prefer the application token (send + read scopes) when it exists
+    if os.path.exists("token_apply.json"):
+        from gmail_apply import get_service
+        return get_service()
+
     creds = None
 
     if os.path.exists("token.json"):
