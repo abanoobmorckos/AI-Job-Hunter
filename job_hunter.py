@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import requests
 
 from regions import normalize_region
-from sources import search_himalayas, search_jobicy, search_jooble
+from sources import search_himalayas, search_jobicy, search_jooble, search_workable
 
 DB_NAME = "jobs.db"
 
@@ -18,6 +18,9 @@ KEYWORDS = [
     "Python Developer",
     "AI Automation",
     "Data Science",
+    "Business Intelligence",
+    "Reporting Analyst",
+    "Analytics",
 ]
 
 API_URL = "https://remotive.com/api/remote-jobs"
@@ -280,6 +283,12 @@ def main():
         mark_source_run("Himalayas")
     else:
         print(f"\nHimalayas skipped: it runs at most every {HIMALAYAS_MIN_HOURS} hours.")
+
+    print("\nSearching jobs from Workable (Egypt and Cyprus)...")
+    workable_jobs = search_workable()
+    print(f"Workable jobs received: {len(workable_jobs)}")
+    total_received += len(workable_jobs)
+    total_saved += save_all(workable_jobs, "Workable")
 
     print("\nSearching jobs from Jooble...")
     jooble_jobs = search_jooble()

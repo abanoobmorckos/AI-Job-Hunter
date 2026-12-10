@@ -1,0 +1,129 @@
+{
+  "name": "Your Name",
+  "email": "you@example.com",
+  "phone": "+000 0000000",
+  "location": "City, Country",
+  "portfolio": "https://example.github.io/",
+  "github": "https://github.com/you",
+  "linkedin": "https://www.linkedin.com/in/you/",
+  "cv_path": "/path/to/your-cv.pdf",
+  "headline": "Data Analyst (SQL, Python, statistics, AI automation)",
+  "education": [
+    "BSc in Computer Science, Artificial Intelligence department",
+    "Diploma in Artificial Intelligence & Machine Learning, supported by the Egyptian Ministry of Communications"
+  ],
+  "languages": [
+    "Arabic (native)",
+    "English (fluent)"
+  ],
+  "experience": {
+    "title": "Data Analyst & AI Engineer",
+    "company": "Example Company",
+    "country": "Country",
+    "dates": "Jan 2024 - Jun 2025",
+    "years": "1.5",
+    "facts": [
+      "analyzed operational and financial data for construction projects",
+      "extracted and processed data with SQL and analytical tools",
+      "built dashboards and visual reports to track project performance metrics (KPIs)",
+      "provided data-driven insights to project managers and senior leadership",
+      "assisted with automation and AI-based analysis tasks"
+    ]
+  },
+  "projects": [
+    {
+      "name": "Olist E-Commerce Analysis",
+      "keywords": [
+        "sql",
+        "e-commerce",
+        "retail",
+        "customer",
+        "dashboard",
+        "streamlit",
+        "marketplace",
+        "logistics",
+        "delivery",
+        "rfm"
+      ],
+      "fact": "analyzed about 100,000 marketplace orders with SQL (joins, CTEs, window functions) and found that 62.4% of late orders get 1-2 star reviews against 9.3% of on-time orders"
+    },
+    {
+      "name": "Telco Customer Churn",
+      "keywords": [
+        "churn",
+        "customer",
+        "retention",
+        "statistics",
+        "machine learning",
+        "telecom",
+        "subscription",
+        "model",
+        "scikit"
+      ],
+      "fact": "tested churn drivers for 7,043 customers with chi-square and Mann-Whitney tests; month-to-month customers churn at 42.7% against 2.8% on two-year contracts, and the chosen model finds 78.3% of churners"
+    },
+    {
+      "name": "Job Market Analysis",
+      "keywords": [
+        "sql",
+        "data cleaning",
+        "research",
+        "market",
+        "statistics",
+        "survey",
+        "quality"
+      ],
+      "fact": "cleaned 1,334 collected job postings into 1,247 unique jobs and measured skill demand with SQL and 95% confidence intervals"
+    },
+    {
+      "name": "AI Job Hunter",
+      "keywords": [
+        "automation",
+        "api",
+        "python",
+        "llm",
+        "ai",
+        "pipeline",
+        "etl",
+        "workflow"
+      ],
+      "fact": "built a Python pipeline that collects jobs from public APIs into SQLite, scores them, reviews the best with a local LLM and sends alerts to Telegram"
+    }
+  ],
+  "skills": [
+    "SQL",
+    "MySQL",
+    "SQLite",
+    "Python",
+    "pandas",
+    "NumPy",
+    "EDA",
+    "data cleaning",
+    "hypothesis testing",
+    "confidence intervals",
+    "Power BI",
+    "KPI dashboards",
+    "Matplotlib",
+    "Seaborn",
+    "Plotly",
+    "Streamlit",
+    "scikit-learn",
+    "TensorFlow",
+    "Keras",
+    "NLP",
+    "REST APIs",
+    "Git",
+    "Jupyter",
+    "Linux",
+    "local LLMs (Ollama)"
+  ],
+  "standard_answers": {
+    "Years of experience": "1.5 years as a Data Analyst & AI Engineer (Jan 2024 - Jun 2025), plus portfolio projects.",
+    "Notice period / start date": "I can start immediately.",
+    "Salary expectations": "I am flexible and open to your standard range for this role.",
+    "Work authorization / relocation": "I am happy to discuss work authorization and relocation in the interview.",
+    "Current location": "City, Country"
+  },
+  "daily_limit": 8,
+  "min_score": 55
+}

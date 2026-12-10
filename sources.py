@@ -1,4 +1,5 @@
-"""Extra job sources: Jobicy (several regions and industries), Himalayas and Jooble.
+"""Extra job sources: Jobicy (several regions and industries), Himalayas, Jooble and the
+public Workable job search (on-site and hybrid jobs in Egypt and Cyprus).
 
 Every function returns a list of job dicts in the same shape that save_job() expects,
 plus "search_country": the ISO code of the country whose search returned the job
@@ -196,6 +197,58 @@ def search_jooble():
                 continue
             for raw in results:
                 _merge(jobs, jooble_job(raw, code))
+            time.sleep(PAUSE_SECONDS)
+    return list(jobs.values())
+
+
+# ---------- Workable ----------
+
+# jobs.workable.com is Workable's public job search across all companies that hire with it.
+WORKABLE_URL = "https://jobs.workable.com/api/v1/jobs"
+WORKABLE_LOCATIONS = {"Egypt": "EG", "Cyprus": "CY"}
+WORKABLE_QUERIES = ["data analyst", "business intelligence", "reporting analyst", "power bi",
+                    "sql", "data", "analyst", "automation", "data scientist", "python"]
+
+
+def workable_job(job, search_country):
+    location = job.get("location") or {}
+    places = job.get("locations") or [
+        ", ".join(p for p in (location.get("city"), location.get("countryName")) if p)]
+    workplace = (job.get("workplace") or "").replace("_", "-")
+    company = job.get("company") or {}
+    description = " ".join(part for part in (job.get("description"),
+                                             job.get("requirementsSection"),
+                                             job.get("benefitsSection")) if part)
+    return {
+        "title": job.get("title"),
+        "company_name": company.get("title"),
+        "candidate_required_location": "; ".join(places) + (f" ({workplace})" if workplace else ""),
+        "url": job.get("url"),
+        "description": description,
+        "job_type": job.get("employmentType") or "",
+        "publication_date": job.get("created") or "",
+        "category": job.get("department") or "",
+        "tags": [],
+        "salary": "",
+        "experience": "",
+        "workplace": job.get("workplace") or "",
+        "company_website": company.get("website") or "",
+        "search_country": search_country,
+    }
+
+
+def search_workable():
+    jobs = {}
+    for location, code in WORKABLE_LOCATIONS.items():
+        for query in WORKABLE_QUERIES:
+            print(f"Searching Workable: {query} / {location}...")
+            try:
+                data = _get_json(WORKABLE_URL, {"query": query, "location": location})
+            except (requests.RequestException, ValueError) as error:
+                print(f"Workable search error for {query}/{location}: {error}")
+                continue
+            for raw in data.get("jobs", []):
+                _merge(jobs, workable_job(raw, code))
             time.sleep(PAUSE_SECONDS)
     return list(jobs.values())
 

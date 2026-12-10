@@ -49,13 +49,36 @@ python job_hunter.py --collect-only  # collect only (no ranking, LLM or Telegram
 python gmail_job_importer.py  # import LinkedIn alert emails
 ```
 
+## Applying with one tap
+
+`auto_apply.py` turns matches into applications, with a human approval step:
+
+1. **Pick** – `apply_policy.py` keeps data / BI / reporting analyst roles and related junior data or AI roles that ask for at most 3 years. Location rules: on-site or hybrid in Egypt or Cyprus, remote jobs open to these countries (or to Europe / EMEA / worldwide), and on-site jobs elsewhere only when the posting offers visa sponsorship or relocation. At most `daily_limit` jobs a day.
+2. **Write** – `cover_letter.py` fills a fixed template with facts from `applicant_profile.json`, choosing the two projects that fit the posting. The local LLM only writes one "why this role" sentence; it is rejected if it contains numbers or claims about the candidate. Every number in the letter must exist in the profile.
+3. **Ask** – each job goes to Telegram with the letter and **Apply / Skip** buttons.
+4. **Apply** – if the posting gives an application email, Apply sends the letter with the CV attached from Gmail. Otherwise Apply sends back the link and ready answers, and an **I applied** button.
+5. **Follow up** – every hour the inbox is searched for replies from the companies. Each reply is classified (interview, information request, rejection, acknowledgement) and sent to Telegram. A summary arrives every Sunday, or on demand with `/status`.
+
+Statuses are kept in the `applications` table of `jobs.db`.
+
+```bash
+cp applicant_profile.example.json applicant_profile.json   # then fill in your details
+python gmail_apply.py --auth          # one-time Gmail consent (send + read)
+python auto_apply.py propose --dry-run --limit 1   # preview a proposal, sends nothing
+python auto_apply.py service          # collect every 6 h, buttons, hourly reply checks
+```
+
+To keep it running in the background: copy `deploy/ai-job-hunter.service` to `~/.config/systemd/user/`, then `systemctl --user enable --now ai-job-hunter`.
+
+Job boards used for applications: the official Remotive, Jobicy and Himalayas APIs, the public Workable job search (Egypt and Cyprus) and Jooble with an API key. Sites that forbid automated access are not used, and no website form is filled automatically.
+
 ## Results
 
 On my own run (December 2026), the pipeline had collected **1,000 jobs** (599 from LinkedIn email alerts, 372 from Jobicy, 29 from Remotive). Rule-based scoring kept **75 eligible jobs**, and the local LLM analyzed and cached 76 of them.
 
 ## Tests
 
-Unit tests cover the scoring rules in `job_matcher.py` (skill extraction, skill, role, seniority, location and experience scores), the region rules in `regions.py` and the API parsers in `sources.py`. They need no network, database or personal files:
+Unit tests cover the scoring rules in `job_matcher.py` (skill extraction, skill, role, seniority, location and experience scores), the region rules in `regions.py`, the API parsers in `sources.py`, and the application rules (job policy, cover-letter checks, application-email finding, reply classification and the applications table). They need no network, database or personal files:
 
 ```bash
 python -m unittest discover -s tests -v
