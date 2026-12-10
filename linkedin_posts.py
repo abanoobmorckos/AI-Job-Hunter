@@ -17,7 +17,7 @@ import requests
 import applications as apps
 
 POST_WINDOW = (9, 20)     # a different random time every day, Cyprus time
-NOTE = "انسخه، عدّل براحتك، وانشره 👇"
+NOTE = "انسخه، عدّل براحتك، وانشره 👇 (احفظ الصورة وحطها مع البوست)"
 RSS_FEEDS = ["https://www.kdnuggets.com/feed"]
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL = "llama3.2:latest"
@@ -102,6 +102,26 @@ TIPS = [
 ]
 
 
+# Title and code shown on each tip's image (same order as TIPS)
+TIP_CARDS = [
+    ("SQL: latest row per customer",
+     "WITH ranked AS (\n  SELECT *,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id\n"
+     "      ORDER BY order_date DESC) AS rn\n  FROM orders\n)\nSELECT * FROM ranked WHERE rn = 1;"),
+    ("Excel: XLOOKUP instead of VLOOKUP",
+     "=XLOOKUP(A2,\n         Customers[ID],\n         Customers[Country],\n         \"Not found\")"),
+    ("pandas: named aggregation",
+     "summary = df.groupby(\"region\").agg(\n    orders=(\"order_id\", \"nunique\"),\n"
+     "    revenue=(\"price\", \"sum\"),\n    avg_review=(\"review_score\", \"mean\"),\n)"),
+    ("SQL: COUNT(*) vs COUNT(column)",
+     "SELECT\n  COUNT(*)            AS all_rows,\n  COUNT(review_score) AS rows_with_score\nFROM reviews;"),
+    ("Excel: make it a Table first",
+     "Select the range  ->  Ctrl + T\n\n=SUM(Sales[Amount])\nInsert > PivotTable > from Table"),
+    ("pandas: check your joins",
+     "pd.merge(orders, customers,\n         on=\"customer_id\", how=\"left\",\n"
+     "         validate=\"many_to_one\",\n         indicator=True)"),
+]
+
+
 # ---------- Telegram group ----------
 
 def posts_chat_id():
@@ -132,8 +152,29 @@ def finding_post(index):
     return text.format(**_profile_links())
 
 
+def finding_draft(index):
+    from post_images import finding_image
+    name, _ = FINDINGS[index % len(FINDINGS)]
+    return finding_post(index), _safe_image(lambda: finding_image(name))
+
+
 def tip_post(index):
     return TIPS[index % len(TIPS)]
+
+
+def tip_draft(index):
+    from post_images import tip_image
+    i = index % len(TIPS)
+    title, code = TIP_CARDS[i]
+    return tip_post(index), _safe_image(lambda: tip_image(i, title, code))
+
+
+def _safe_image(make):
+    try:
+        return make()
+    except Exception as error:  # an image must never block the draft
+        print("Post image skipped:", error)
+        return None
 
 
 def latest_article(timeout=20):
@@ -175,8 +216,18 @@ def llm_take(title):
     return text if take_is_valid(text) else None
 
 
-def news_post():
+def news_draft():
+    from urllib.parse import urlparse
+    from post_images import news_image
     article = latest_article()
+    if not article or not article["title"]:
+        return None
+    source = urlparse(article["link"]).netloc.replace("www.", "")
+    return news_post(article), _safe_image(lambda: news_image(article["title"], source))
+
+
+def news_post(article=None):
+    article = article or latest_article()
     if not article or not article["title"]:
         return None
     take = llm_take(article["title"]) or (
@@ -192,22 +243,37 @@ def next_draft():
     turn = int(apps.get_state("post_turn", "0"))
     kind = ["finding", "tip", "news"][turn % 3]
     count = int(apps.get_state(f"post_count_{kind}", "0"))
-    text = {"finding": lambda: finding_post(count), "tip": lambda: tip_post(count),
-            "news": news_post}[kind]()
-    if text is None:  # no article available: use a tip instead
+    draft = {"finding": lambda: finding_draft(count), "tip": lambda: tip_draft(count),
+             "news": news_draft}[kind]()
+    if draft is None:  # no article available: use a tip instead
         kind, count = "tip", int(apps.get_state("post_count_tip", "0"))
-        text = tip_post(count)
+        draft = tip_draft(count)
     apps.set_state("post_turn", turn + 1)
     apps.set_state(f"post_count_{kind}", count + 1)
-    return text
+    return draft
 
 
-def send_draft(text):
+def send_photo(chat_id, path):
+    from auto_apply import telegram_config
+    token = telegram_config()["bot_token"]
+    with open(path, "rb") as file:
+        response = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",
+                                 data={"chat_id": chat_id,
+                                       "caption": "الصورة اللي تحطها مع البوست 👆"},
+                                 files={"photo": file}, timeout=60)
+    return response.json().get("ok", False)
+
+
+def send_draft(draft):
+    """draft is (text, image_path or None)."""
     from auto_apply import telegram
+    text, image = draft if isinstance(draft, tuple) else (draft, None)
     chat_id = posts_chat_id()
     if not chat_id:
         return False
     telegram("sendMessage", chat_id=chat_id, text=NOTE, disable_web_page_preview=True)
+    if image:
+        send_photo(chat_id, image)
     telegram("sendMessage", chat_id=chat_id, text=text, disable_web_page_preview=True)
     return True
 
@@ -220,7 +286,7 @@ def posts_tick(local_now):
     if not apps.get_state("first_post_sent"):
         apps.set_state("post_turn", 1)  # the first post is the Olist finding
         apps.set_state("post_count_finding", 1)
-        if send_draft(finding_post(0)):
+        if send_draft(finding_draft(0)):
             apps.set_state("first_post_sent", local_now.date().isoformat())
             apps.set_state("post_day", local_now.date().isoformat())
         return

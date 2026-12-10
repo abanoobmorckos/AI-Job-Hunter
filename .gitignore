@@ -24,3 +24,4 @@ jooble_config.json
 # Applicant details and Gmail send token (never commit)
 applicant_profile.json
 token_apply.json
+post_images/

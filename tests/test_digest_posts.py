@@ -112,7 +112,7 @@ class TestPosts(Base):
             draft.assert_not_called()
             apps.set_state("posts_chat_id", -100)
             lp.posts_tick(local)
-            self.assertIn("Olist", draft.call_args[0][0])
+            self.assertIn("Olist", draft.call_args[0][0][0])
             lp.posts_tick(local)  # same day: nothing more
             self.assertEqual(draft.call_count, 1)
             next_day = datetime(2026, 12, 15, 21, 0)  # after the random time window
