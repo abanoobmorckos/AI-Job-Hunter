@@ -25,7 +25,7 @@ SKILL_WORDS = {
     "power bi": "Power BI", "dashboard": "dashboards", "dashboards": "dashboards",
     "kpi": "KPI reporting", "kpis": "KPI reporting", "statistics": "statistics",
     "statistical": "statistics", "a b testing": "hypothesis testing",
-    "hypothesis testing": "hypothesis testing", "excel": None, "tableau": None,
+    "hypothesis testing": "hypothesis testing", "excel": "Excel", "pivot": "Excel pivot tables", "tableau": None,
     "visualization": "data visualization", "visualisation": "data visualization",
     "data cleaning": "data cleaning", "etl": "data pipelines", "automation": "automation",
     "machine learning": "machine learning", "scikit learn": "scikit-learn",
